@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FORGE — AI Engineering Copilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,440;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-void: #0d0b09;
+    --bg-panel: #15120e;
+    --bg-elevated: #1d1810;
+    --bg-elevated-2: #241e15;
+    --ink: #f2ece0;
+    --ink-muted: #a79c8a;
+    --ink-faint: #5e5648;
+    --bronze: #c79a63;
+    --bronze-soft: #bd9260;
+    --bronze-dim: rgba(199,154,99,0.28);
+    --hairline: rgba(242,236,224,0.09);
+    --hairline-strong: rgba(242,236,224,0.16);
+    --rose: #b96b63;
+    --font-display: 'Fraunces', serif;
+    --font-body: 'Inter', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+  *{ box-sizing: border-box; }
+  html, body{ margin:0; padding:0; height:100%; background: var(--bg-void); color: var(--ink); font-family: var(--font-body); -webkit-font-smoothing: antialiased; overflow:hidden; }
+  #root{ position:relative; width:100%; height:100vh; }
+  ::selection{ background: var(--bronze-dim); color: var(--ink); }
+  .atmosphere{ position:fixed; inset:0; pointer-events:none; z-index:0;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(199,154,99,0.07), transparent 60%),
+                radial-gradient(ellipse 120% 90% at 50% 110%, rgba(0,0,0,0.6), transparent 60%); }
+  .grain{ position:fixed; inset:0; pointer-events:none; z-index:1; opacity:0.05; mix-blend-mode:overlay; }
+  button{ font-family: inherit; cursor:pointer; }
+  input, textarea{ font-family: inherit; }
+  .eyebrow{ font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--bronze-soft); }
+  .hairline{ height:1px; background: var(--hairline); border:none; }
+
+  /* ============ AUTH ============ */
+  #auth{ position:absolute; inset:0; z-index:6; display:flex; align-items:center; justify-content:center; padding:40px;
+    transition: opacity 700ms ease, transform 700ms ease, filter 700ms ease; }
+  #auth.leaving{ opacity:0; transform: scale(0.97); filter: blur(6px); pointer-events:none; }
+  .auth-card{ width:100%; max-width:400px; position:relative; z-index:2; text-align:center; }
+  .auth-brand{ font-family: var(--font-display); font-style:italic; font-weight:500; font-size:30px; margin-bottom:36px; }
+  .auth-brand span{ color: var(--bronze); }
+  .auth-title{ font-family: var(--font-display); font-weight:400; font-style:italic; font-size: 22px; color: var(--ink-muted); margin: 0 0 28px 0; }
+  .auth-field{ text-align:left; margin-bottom:16px; }
+  .auth-field label{ display:block; font-family: var(--font-mono); font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color: var(--ink-faint); margin-bottom:8px; }
+  .auth-field input{ width:100%; background: var(--bg-panel); border:1px solid var(--hairline); color: var(--ink);
+    font-size:14.5px; padding: 12px 14px; border-radius:8px; outline:none; transition: border-color 200ms ease; }
+  .auth-field input:focus{ border-color: var(--bronze-dim); }
+  .auth-submit{ width:100%; background: var(--bg-elevated); border:1px solid var(--hairline-strong); color: var(--ink);
+    font-size:14px; padding:13px; border-radius:8px; margin-top:8px; transition: all 200ms ease; }
+  .auth-submit:hover:not(:disabled){ border-color: var(--bronze-soft); background: var(--bronze-dim); }
+  .auth-submit:disabled{ opacity:0.5; }
+  .auth-switch{ margin-top:22px; font-size:13px; color: var(--ink-faint); }
+  .auth-switch button{ background:none; border:none; color: var(--bronze-soft); font-size:13px; text-decoration:underline; padding:0; }
+  .auth-error{ background: rgba(185,107,99,0.1); border:1px solid rgba(185,107,99,0.3); color: var(--rose);
+    font-size:12.5px; padding:10px 12px; border-radius:8px; margin-bottom:16px; text-align:left; display:none; }
+  .auth-error.show{ display:block; }
+  .auth-watermark{ position:absolute; top:50%; left:50%; transform:translate(-50%,-52%); font-family: var(--font-display);
+    font-weight:340; font-style:italic; font-size: clamp(72px, 15vw, 220px); color:transparent;
+    -webkit-text-stroke: 1px rgba(242,236,224,0.10); white-space:nowrap; z-index:0; user-select:none; }
+
+  /* ============ HERO ============ */
+  #hero{ position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding: 40px; transition: opacity 900ms cubic-bezier(.4,0,.2,1), transform 900ms cubic-bezier(.4,0,.2,1), filter 900ms ease; }
+  #hero.leaving{ opacity:0; transform: scale(0.97) translateY(-14px); filter: blur(6px); pointer-events:none; }
+  .hero-watermark{ position:absolute; top:50%; left:50%; transform: translate(-50%,-52%); font-family: var(--font-display);
+    font-weight: 340; font-style: italic; font-size: clamp(72px, 15vw, 220px); color: transparent;
+    -webkit-text-stroke: 1px rgba(242,236,224,0.13); white-space: nowrap; letter-spacing: -0.01em; user-select:none; z-index:0;
+    transition: opacity 700ms ease; }
+  .hero-watermark.swap{ animation: wordSwap 700ms cubic-bezier(.4,0,.2,1); }
+  @keyframes wordSwap{ 0%{ opacity:0; transform: translate(-50%,-52%) translateY(10px) scale(0.98); } 100%{ opacity:1; transform: translate(-50%,-52%) translateY(0) scale(1); } }
+  .hero-inner{ position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; max-width: 720px; width:100%; text-align:center; }
+  .hero-mark{ font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.22em; color: var(--ink-faint); margin-bottom: 28px; }
+  .hero-mark b{ color: var(--bronze-soft); font-weight:500; }
+  .hero-title{ font-family: var(--font-display); font-weight: 440; font-size: clamp(30px, 5vw, 52px); line-height: 1.15;
+    letter-spacing: -0.01em; margin: 0 0 14px 0; }
+  .hero-title em{ font-style: italic; font-weight: 400; color: var(--bronze); }
+  .hero-sub{ font-size: 15px; color: var(--ink-muted); line-height:1.6; max-width: 460px; margin: 0 0 44px 0; }
+  .hero-form{ width:100%; display:flex; flex-direction:column; align-items:center; gap: 18px; }
+  .hero-input-wrap{ width:100%; border-bottom: 1px solid var(--hairline-strong); padding-bottom: 14px;
+    display:flex; align-items:flex-end; gap:14px; transition: border-color 300ms ease; }
+  .hero-input-wrap:focus-within{ border-color: var(--bronze-soft); }
+  #hero-input{ flex:1; background:transparent; border:none; outline:none; color: var(--ink); font-family: var(--font-display);
+    font-style: italic; font-size: clamp(18px, 2.4vw, 24px); font-weight: 400; text-align:center; padding: 4px 0; }
+  #hero-input::placeholder{ color: var(--ink-faint); }
+  .hero-submit{ background:none; border:1px solid var(--hairline-strong); color: var(--ink-muted); width:40px; height:40px;
+    border-radius:50%; display:flex; align-items:center; justify-content:center; transition: all 250ms ease; flex-shrink:0; }
+  .hero-submit:hover{ border-color: var(--bronze-soft); color: var(--bronze); background: var(--bronze-dim); }
+  .hero-submit svg{ width:15px; height:15px; }
+  .hero-chips{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:6px; }
+  .hero-chip{ font-family: var(--font-mono); font-size: 11.5px; letter-spacing:0.03em; color: var(--ink-muted);
+    background: var(--bg-panel); border: 1px solid var(--hairline); padding: 7px 14px; border-radius: 100px; transition: all 220ms ease; }
+  .hero-chip:hover{ border-color: var(--bronze-dim); color: var(--ink); transform: translateY(-1px); }
+
+  /* ============ APP SHELL ============ */
+  #app{ position:absolute; inset:0; z-index:3; display:grid; grid-template-columns: 320px 1fr; opacity:0; pointer-events:none;
+    transition: opacity 800ms ease 200ms; }
+  #app.active{ opacity:1; pointer-events:auto; }
+  #sidebar{ background: var(--bg-panel); border-right: 1px solid var(--hairline); display:flex; flex-direction:column; overflow-y:auto; }
+  .brand-row{ padding: 26px 26px 22px 26px; display:flex; align-items:center; justify-content:space-between; border-bottom: 1px solid var(--hairline); }
+  .brand{ font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 21px; letter-spacing: 0.01em; color: var(--ink); }
+  .brand-dot{ color: var(--bronze); }
+  .new-session-btn{ background:none; border:1px solid var(--hairline-strong); color: var(--ink-faint); font-size: 10.5px;
+    letter-spacing:0.08em; text-transform:uppercase; font-family: var(--font-mono); padding: 7px 10px; border-radius: 6px; transition: all 200ms ease; }
+  .new-session-btn:hover{ color: var(--bronze); border-color: var(--bronze-dim); }
+  .sidebar-section{ padding: 22px 26px; border-bottom: 1px solid var(--hairline); }
+  .sidebar-section .eyebrow{ margin-bottom: 14px; display:block; }
+  .project-name-input{ width:100%; background:transparent; border:none; outline:none; color: var(--ink); font-family: var(--font-display);
+    font-style: italic; font-size: 19px; padding: 0 0 6px 0; border-bottom: 1px solid transparent; transition: border-color 200ms ease; }
+  .project-name-input:focus{ border-color: var(--hairline-strong); }
+  .project-name-input::placeholder{ color: var(--ink-faint); font-style: italic; }
+  .stack-group{ margin-bottom: 4px; }
+  .stack-label{ font-family: var(--font-mono); font-size: 10.5px; letter-spacing:0.08em; text-transform:uppercase; color: var(--ink-faint); margin-bottom:10px; display:block; }
+  .chip-list{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .chip{ display:flex; align-items:center; gap:7px; background: var(--bg-elevated); border: 1px solid var(--hairline);
+    font-family: var(--font-mono); font-size: 12px; color: var(--ink); padding: 6px 6px 6px 12px; border-radius: 100px; }
+  .chip button{ background:none; border:none; color: var(--ink-faint); width:16px; height:16px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size: 13px; line-height:1; transition: all 180ms ease; }
+  .chip button:hover{ color: var(--rose); background: rgba(185,107,99,0.12); }
+  .add-row{ display:flex; gap:8px; margin-bottom: 18px; }
+  .add-row input{ flex:1; background: var(--bg-elevated); border:1px solid var(--hairline); color: var(--ink); font-size:12.5px;
+    padding: 8px 11px; border-radius: 7px; outline:none; transition: border-color 200ms ease; }
+  .add-row input:focus{ border-color: var(--bronze-dim); }
+  .add-row input::placeholder{ color: var(--ink-faint); }
+  .add-row button{ background: var(--bg-elevated); border:1px solid var(--hairline); color: var(--ink-muted); width:32px;
+    border-radius:7px; font-size:16px; transition: all 200ms ease; }
+  .add-row button:hover{ border-color: var(--bronze-dim); color: var(--bronze); }
+  .notes-area{ width:100%; background: var(--bg-elevated); border:1px solid var(--hairline); color: var(--ink-muted); font-size:12.5px;
+    line-height:1.6; padding:11px 12px; border-radius:8px; outline:none; resize:none; min-height:64px; transition: border-color 200ms ease; font-family: var(--font-body); }
+  .notes-area:focus{ border-color: var(--bronze-dim); color: var(--ink); }
+  .notes-area::placeholder{ color: var(--ink-faint); }
+  .empty-hint{ font-size: 12px; color: var(--ink-faint); line-height:1.6; font-style:italic; padding: 2px 0 14px 0; }
+  .sidebar-footer{ margin-top:auto; padding: 20px 26px; display:flex; flex-direction:column; gap:6px; }
+  .footer-stat{ display:flex; justify-content:space-between; align-items:baseline; font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint); }
+  .footer-stat b{ color: var(--ink-muted); font-weight:500; }
+  .logout-btn{ background:none; border:none; color: var(--ink-faint); font-family: var(--font-mono); font-size:10.5px;
+    letter-spacing:0.06em; text-transform:uppercase; text-align:left; padding:0; margin-top:14px; transition: color 180ms ease; }
+  .logout-btn:hover{ color: var(--rose); }
+
+  #main{ position:relative; display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+  .chat-watermark{ position:absolute; top:38%; left:50%; transform:translate(-50%,-50%); font-family: var(--font-display);
+    font-style:italic; font-weight:340; font-size: clamp(60px, 11vw, 160px); color: transparent;
+    -webkit-text-stroke: 1px rgba(242,236,224,0.06); white-space:nowrap; z-index:0; pointer-events:none; transition: opacity 500ms ease; }
+  #thread{ flex:1; overflow-y:auto; z-index:1; padding: 50px 60px 30px 60px; }
+  .thread-inner{ max-width: 760px; margin:0 auto; }
+  .msg{ padding: 22px 0; border-bottom: 1px solid var(--hairline); display:flex; gap:22px; animation: msgIn 480ms cubic-bezier(.2,.8,.2,1); }
+  @keyframes msgIn{ 0%{ opacity:0; transform: translateY(10px); } 100%{ opacity:1; transform: translateY(0); } }
+  .msg:last-child{ border-bottom:none; }
+  .msg-role{ font-family: var(--font-mono); font-size:10.5px; letter-spacing:0.1em; text-transform:uppercase; width:70px; flex-shrink:0; padding-top:3px; }
+  .msg.user .msg-role{ color: var(--ink-faint); }
+  .msg.assistant .msg-role{ color: var(--bronze-soft); }
+  .msg-body{ font-size: 15px; line-height:1.75; color: var(--ink); flex:1; min-width:0; }
+  .msg.user .msg-body{ color: var(--ink-muted); }
+  .msg-body p{ margin: 0 0 14px 0; }
+  .msg-body p:last-child{ margin-bottom:0; }
+  .msg-body code{ font-family: var(--font-mono); font-size: 13px; background: var(--bg-elevated-2); border:1px solid var(--hairline);
+    padding: 2px 6px; border-radius:4px; color: var(--bronze); }
+  .msg-body pre{ font-family: var(--font-mono); font-size: 13px; line-height:1.6; background: var(--bg-panel); border:1px solid var(--hairline);
+    padding: 14px 16px; border-radius:8px; overflow-x:auto; margin: 10px 0 16px 0; color: var(--ink); }
+  .msg-body pre code{ background:none; border:none; padding:0; color:inherit; }
+  .msg-body strong{ color: var(--ink); font-weight:600; }
+  .typing-row{ display:flex; gap:22px; padding: 22px 0; }
+  .typing-dots{ display:flex; gap:5px; align-items:center; padding-top:8px; }
+  .typing-dots span{ width:5px; height:5px; border-radius:50%; background: var(--bronze-soft); animation: dotPulse 1.2s infinite ease-in-out; }
+  .typing-dots span:nth-child(2){ animation-delay:0.15s; }
+  .typing-dots span:nth-child(3){ animation-delay:0.3s; }
+  @keyframes dotPulse{ 0%,80%,100%{ opacity:0.25; transform:scale(0.8); } 40%{ opacity:1; transform:scale(1.1);} }
+  .empty-chat{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:1; text-align:center; padding: 40px; pointer-events:none; }
+  .empty-chat .eyebrow{ margin-bottom:16px; }
+  .empty-chat h2{ font-family: var(--font-display); font-weight:400; font-style:italic; font-size: clamp(22px,3vw,30px);
+    color: var(--ink-muted); max-width:440px; line-height:1.4; margin:0; }
+  #composer{ border-top: 1px solid var(--hairline); padding: 20px 60px 26px 60px; z-index:2; background: var(--bg-void); }
+  .composer-inner{ max-width:760px; margin:0 auto; }
+  .composer-box{ display:flex; align-items:flex-end; gap:14px; background: var(--bg-panel); border:1px solid var(--hairline);
+    border-radius: 14px; padding: 8px 8px 8px 20px; transition: border-color 250ms ease; }
+  .composer-box:focus-within{ border-color: var(--bronze-dim); }
+  #chat-input{ flex:1; background:transparent; border:none; outline:none; resize:none; color: var(--ink); font-size:14.5px;
+    line-height:1.6; padding: 10px 0; max-height: 160px; font-family: var(--font-body); }
+  #chat-input::placeholder{ color: var(--ink-faint); }
+  .send-btn{ background: var(--bg-elevated); border:1px solid var(--hairline-strong); width:38px; height:38px; border-radius:10px;
+    flex-shrink:0; display:flex; align-items:center; justify-content:center; color: var(--ink-muted); transition: all 200ms ease; }
+  .send-btn:hover:not(:disabled){ border-color: var(--bronze-soft); color: var(--bronze); background: var(--bronze-dim); }
+  .send-btn:disabled{ opacity:0.35; cursor:default; }
+  .send-btn svg{ width:15px; height:15px; }
+  .composer-hint{ font-family: var(--font-mono); font-size:10.5px; color: var(--ink-faint); text-align:center; margin-top:12px; letter-spacing:0.02em; }
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+  ::-webkit-scrollbar-thumb{ background: var(--hairline-strong); border-radius:10px; }
+  ::-webkit-scrollbar-thumb:hover{ background: var(--bronze-dim); }
+  @media (max-width: 860px){
+    #app{ grid-template-columns: 1fr; }
+    #sidebar{ position:absolute; inset:0; z-index:10; transform:translateX(-100%); transition: transform 320ms ease; width:100%; }
+    #sidebar.open{ transform:translateX(0); }
+    #main{ width:100%; }
+    #thread, #composer{ padding-left:24px; padding-right:24px; }
+    .mobile-toggle{ display:flex !important; }
+  }
+  .mobile-toggle{ display:none; position:absolute; top:20px; left:20px; z-index:11; background: var(--bg-panel);
+    border:1px solid var(--hairline); width:36px; height:36px; border-radius:8px; align-items:center; justify-content:center; color: var(--ink-muted); }
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body>
+
+<div class="atmosphere"></div>
+<svg class="grain" width="100%" height="100%">
+  <filter id="noiseFilter"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/></filter>
+  <rect width="100%" height="100%" filter="url(#noiseFilter)"/>
+</svg>
+
+<div id="root">
+
+  <!-- ============ AUTH ============ -->
+  <div id="auth">
+    <div class="auth-watermark">FORGE</div>
+    <div class="auth-card">
+      <div class="auth-brand">FORGE<span>.</span></div>
+      <h1 class="auth-title" id="authTitle">Sign in to your workshop</h1>
+      <div class="auth-error" id="authError"></div>
+      <form id="authForm">
+        <div class="auth-field" id="nameField" style="display:none;">
+          <label>Name</label>
+          <input type="text" id="authName" autocomplete="name" />
+        </div>
+        <div class="auth-field">
+          <label>Email</label>
+          <input type="email" id="authEmail" autocomplete="email" required />
+        </div>
+        <div class="auth-field">
+          <label>Password</label>
+          <input type="password" id="authPassword" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="auth-submit" id="authSubmit">Sign in</button>
+      </form>
+      <div class="auth-switch">
+        <span id="authSwitchText">New to FORGE?</span>
+        <button type="button" id="authSwitchBtn">Create an account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ HERO ============ -->
+  <div id="hero" style="display:none;">
+    <div class="hero-watermark" id="heroWatermark">FORGE</div>
+    <div class="hero-inner">
+      <div class="hero-mark">AI ENGINEERING COPILOT &nbsp;·&nbsp; <b>ROBOTICS</b> / ELECTRONICS / EMBEDDED</div>
+      <h1 class="hero-title">What are you <em>building</em> — or what<br/>isn't working?</h1>
+      <p class="hero-sub">Describe your project once. FORGE keeps the context — hardware, stack, and history — so you never re-explain your setup again.</p>
+      <form class="hero-form" id="heroForm">
+        <div class="hero-input-wrap">
+          <input id="hero-input" type="text" placeholder="e.g. my ROS2 diff-drive robot won't localize" autocomplete="off" />
+          <button type="submit" class="hero-submit" aria-label="Start">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="hero-chips">
+          <button type="button" class="hero-chip" data-fill="My ESP32 servo is jittering when powered from the same rail as the motor.">ESP32 servo jitter</button>
+          <button type="button" class="hero-chip" data-fill="Nav2 isn't receiving my costmap — where do I start debugging?">Nav2 costmap issue</button>
+          <button type="button" class="hero-chip" data-fill="I want to simulate my robot before I build it — Gazebo or Isaac Sim?">Choosing a simulator</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ APP SHELL ============ -->
+  <button class="mobile-toggle" id="mobileToggle">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+
+  <div id="app">
+    <aside id="sidebar">
+      <div class="brand-row">
+        <div class="brand">FORGE<span class="brand-dot">.</span></div>
+        <button class="new-session-btn" id="newSessionBtn">New session</button>
+      </div>
+
+      <div class="sidebar-section">
+        <span class="eyebrow">(Your Project)</span>
+        <input class="project-name-input" id="projectName" placeholder="Untitled project" />
+      </div>
+
+      <div class="sidebar-section">
+        <span class="eyebrow">(Hardware &amp; Software)</span>
+        <div class="stack-group">
+          <span class="stack-label">Hardware</span>
+          <div class="chip-list" id="hardwareChips"></div>
+          <div class="add-row">
+            <input id="hardwareInput" type="text" placeholder="Add a component…" />
+            <button id="hardwareAdd">+</button>
+          </div>
+        </div>
+        <div class="stack-group">
+          <span class="stack-label">Software / Stack</span>
+          <div class="chip-list" id="softwareChips"></div>
+          <div class="add-row">
+            <input id="softwareInput" type="text" placeholder="Add a framework, OS, lib…" />
+            <button id="softwareAdd">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section" style="border-bottom:none;">
+        <span class="eyebrow">(Notes)</span>
+        <textarea class="notes-area" id="projectNotes" placeholder="Anything else FORGE should always know — wiring quirks, known issues, constraints…"></textarea>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="hairline" style="margin-bottom:16px;"></div>
+        <div class="footer-stat"><span>Signed in as</span><b id="statUser">—</b></div>
+        <div class="footer-stat"><span>Components tracked</span><b id="statComponents">0</b></div>
+        <div class="footer-stat"><span>Messages this project</span><b id="statMessages">0</b></div>
+        <button class="logout-btn" id="logoutBtn">Sign out</button>
+      </div>
+    </aside>
+
+    <main id="main">
+      <div class="chat-watermark" id="chatWatermark"></div>
+      <div class="empty-chat" id="emptyChat">
+        <span class="eyebrow">(Ready)</span>
+        <h2>Your stack is loaded. Ask about a failure,<br/>a design decision, or a part you haven't chosen yet.</h2>
+      </div>
+      <div id="thread"><div class="thread-inner" id="threadInner"></div></div>
+      <div id="composer">
+        <div class="composer-inner">
+          <div class="composer-box">
+            <textarea id="chat-input" rows="1" placeholder="Describe the problem, or ask a question…"></textarea>
+            <button class="send-btn" id="sendBtn" aria-label="Send">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+          <div class="composer-hint">FORGE remembers your project context across sessions — nothing needs repeating.</div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
