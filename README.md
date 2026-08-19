@@ -1,9 +1,9 @@
 # FORGE — AI Engineering Copilot
 
-A real, deployable web app: per-user accounts, a SQLite database, and persistent
+A real, deployable web app: per-user accounts, a real database, and persistent
 project memory (hardware, software stack, notes) that gets fed into every chat
-so you never re-explain your setup. Chat is powered by Google's Gemini API,
-which has a genuinely free tier — no credit card required.
+so you never re-explain your setup. Chat is powered by Google's Gemini API and
+the database runs on Turso — both have genuinely free tiers, no credit card.
 
 ---
 
@@ -17,13 +17,20 @@ npm install
 cp .env.example .env
 ```
 
-Open `.env` and fill in two things:
+Open `.env` and fill in these:
 
 1. `JWT_SECRET` — any long random string. Generate one with:
    ```bash
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
-2. `GEMINI_API_KEY` — free, no card needed:
+2. `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` — free, no card:
+   - Go to https://turso.tech and sign up
+   - In the dashboard, click **Create Database**, give it any name
+   - On the database's page, copy the **URL** (starts with `libsql://`)
+   - Find the option to create a token (sometimes labeled "Create Token" or
+     under a connection/credentials tab) and copy that too
+   - Paste both into `.env`
+3. `GEMINI_API_KEY` — free, no card:
    - Go to https://aistudio.google.com/apikey
    - Sign in with any Google account
    - Click **Create API key**
@@ -41,41 +48,44 @@ Open **http://localhost:3000** — create an account, and you're in.
 
 ## 2. Share it with your friend (deploy it for real)
 
-The easiest free option is **Render**. Takes about 10–15 minutes.
+The easiest free option is **Render**.
 
 ### Step-by-step (Render)
 
-1. Push this folder to a GitHub repo (create one at github.com/new, then follow
-   its instructions to push this code — or use GitHub Desktop if you prefer a UI).
+1. Push this folder to a GitHub repo.
 2. Go to https://render.com and sign up (free, no card needed for this tier).
 3. Click **New +** → **Web Service** → connect your GitHub repo.
 4. Fill in:
    - **Build command:** `npm install`
    - **Start command:** `npm start`
    - **Instance type:** Free
-5. Add a **persistent disk** (Render dashboard → your service → Disks tab):
-   - Mount path: `/data`
-   - This keeps your database from being wiped every time the server restarts.
-6. Under **Environment**, add these variables:
+5. Under **Environment**, add these variables:
    - `JWT_SECRET` — the random string you generated above
+   - `TURSO_DATABASE_URL` — from your Turso dashboard
+   - `TURSO_AUTH_TOKEN` — from your Turso dashboard
    - `GEMINI_API_KEY` — your free Gemini key
-   - `GEMINI_MODEL` — `gemini-2.5-flash` (or leave unset, that's the default)
-   - `DATABASE_PATH` — `/data/forge.db` (matches the disk mount path above)
-7. Click **Create Web Service**. Render builds and deploys it — you'll get a
+   - `GEMINI_MODEL` — `gemini-3.6-flash` (check Google's docs if this model
+     name is ever retired — they do this periodically)
+6. Click **Create Web Service**. Render builds and deploys it — you'll get a
    URL like `https://forge-xyz.onrender.com`.
-8. Send that URL to your friend. They sign up with their own email/password
+7. Send that URL to your friend. They sign up with their own email/password
    and get their own private project — separate from yours.
 
-**Free tier note:** Render's free instances sleep after 15 minutes of no
-traffic and take ~30–60 seconds to wake back up on the next request. Fine for
-sharing with a friend to try out; upgrade to a paid instance ($7/mo) if you
-want it always-on.
+**Why Turso instead of a Render disk:** Render's free web services don't
+support persistent disks at all — any plain file written to disk (including
+a SQLite file) gets wiped every time the service restarts, which happens
+automatically after 15 minutes of inactivity. That would silently delete
+every account and project between visits. Turso is a real hosted database
+that survives restarts, redeploys, and everything else, and its free tier
+(5GB storage, no card, no expiry) is more than enough for this.
+
+**Free tier note:** Render's free instances still sleep after 15 minutes of
+no traffic and take ~30–60 seconds to wake back up on the next request —
+that part is unavoidable on the free tier, but your data now survives it.
 
 ### Alternatives to Render
 - **Railway** (railway.app) — similar flow, usage-based free credit.
 - **Fly.io** — more control, slightly more setup.
-
-All three work with this codebase unmodified — it's a standard Node/Express app.
 
 ---
 
@@ -84,7 +94,7 @@ All three work with this codebase unmodified — it's a standard Node/Express ap
 ```
 forge-server/
 ├── server.js           # Express app, wires up routes + serves the frontend
-├── db.js                # SQLite schema: users, projects, messages
+├── db.js                # Turso/libSQL connection + schema + query helpers
 ├── middleware/auth.js    # JWT verification on protected routes
 ├── routes/
 │   ├── auth.js           # signup / login
@@ -99,8 +109,8 @@ forge-server/
 triggers `routes/chat.js` to load your project's hardware/software/notes from
 the database and inject them as Gemini's `system_instruction`. Every reply
 and every message you send is saved to the `messages` table, so if you close
-the tab and come back, your whole conversation and project context are still
-there — tied to your account, not your browser.
+the tab and come back — or the server restarts — your whole conversation and
+project context are still there, tied to your account.
 
 **Security basics covered:** passwords are hashed with bcrypt (never stored in
 plain text), sessions use signed JWTs, every project/message route checks that
@@ -111,20 +121,19 @@ quota by spamming requests.
 **What's intentionally left out** (fine for sharing with a friend, not for a
 public launch): no password reset flow, no email verification, no per-user
 API keys (everyone's chat uses the one key you configure), no HTTPS handled
-by the app itself (Render/Railway provide this for you automatically).
+by the app itself (Render/Railway provide this automatically).
 
 ---
 
 ## 4. Costs
 
 - Hosting: free (Render/Railway free tier).
-- Chat: free — Gemini's free tier (as of writing) allows roughly 1,500
-  requests/day on `gemini-2.5-flash`, no credit card, no expiry. Free tiers
-  do change over time and can tighten rate limits without much notice, so
-  if you ever hit a wall, check https://ai.google.dev/gemini-api/docs/rate-limits
-  for current numbers, or add a billing method in Google AI Studio for
-  higher limits.
-- If you ever want to switch back to Claude (better quality, no longer
-  free), swap the fetch call in `routes/chat.js` back to
-  `https://api.anthropic.com/v1/messages` with an `ANTHROPIC_API_KEY` —
-  the rest of the app (accounts, database, project memory, UI) doesn't change.
+- Database: free (Turso free tier — 5GB storage, no card, no expiry as of
+  writing).
+- Chat: free — Gemini's free tier allows enough daily requests for casual
+  use between a couple of people. Free tiers do change over time, so if you
+  ever hit a wall, check https://ai.google.dev/gemini-api/docs/rate-limits
+  for current numbers.
+- If a Gemini model name ever gets retired (Google does this periodically),
+  update `GEMINI_MODEL` in your `.env` (or Render's environment variables)
+  to whatever current free-tier model name Google's docs list.

@@ -54,73 +54,80 @@ function buildSystemPrompt(project) {
 }
 
 router.post("/:projectId", async (req, res) => {
-  const project = db
-    .prepare("SELECT * FROM projects WHERE id = ? AND user_id = ?")
-    .get(req.params.projectId, req.userId);
-
-  if (!project) return res.status(404).json({ error: "Project not found." });
-
-  const userText = (req.body && req.body.message ? String(req.body.message) : "").trim();
-  if (!userText) return res.status(400).json({ error: "Message can't be empty." });
-  if (userText.length > 8000) return res.status(400).json({ error: "That message is too long." });
-
-  if (!process.env.GEMINI_API_KEY) {
-    return res.status(500).json({ error: "Server isn't configured with a Gemini API key yet." });
-  }
-
-  // Persist the user's message first so nothing is lost if the API call fails
-  db.prepare("INSERT INTO messages (project_id, role, content) VALUES (?, 'user', ?)").run(
-    project.id,
-    userText
-  );
-
-  const history = db
-    .prepare("SELECT role, content FROM messages WHERE project_id = ? ORDER BY id ASC")
-    .all(project.id);
-
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-
   try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": process.env.GEMINI_API_KEY
-      },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: buildSystemPrompt(project) }] },
-        // Gemini uses 'model' instead of 'assistant' for the AI turn
-        contents: history.map((m) => ({
-          role: m.role === "assistant" ? "model" : "user",
-          parts: [{ text: m.content }]
-        }))
-      })
-    });
+    const project = await db.get("SELECT * FROM projects WHERE id = ? AND user_id = ?", [
+      req.params.projectId,
+      req.userId
+    ]);
 
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error("Gemini API error:", response.status, errText);
-      return res.status(502).json({ error: "The model didn't respond. Please try again." });
+    if (!project) return res.status(404).json({ error: "Project not found." });
+
+    const userText = (req.body && req.body.message ? String(req.body.message) : "").trim();
+    if (!userText) return res.status(400).json({ error: "Message can't be empty." });
+    if (userText.length > 8000) return res.status(400).json({ error: "That message is too long." });
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(500).json({ error: "Server isn't configured with a Gemini API key yet." });
     }
 
-    const data = await response.json();
-    const candidate = (data.candidates && data.candidates[0]) || null;
-    const textOut =
-      (candidate && candidate.content && candidate.content.parts
-        ? candidate.content.parts.map((p) => p.text || "").join("\n")
-        : "") || "I didn't get a usable response back — try rephrasing.";
-
-    db.prepare("INSERT INTO messages (project_id, role, content) VALUES (?, 'assistant', ?)").run(
+    // Persist the user's message first so nothing is lost if the API call fails
+    await db.run("INSERT INTO messages (project_id, role, content) VALUES (?, 'user', ?)", [
       project.id,
-      textOut
-    );
-    db.prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?").run(project.id);
+      userText
+    ]);
 
-    res.json({ reply: textOut, domain: detectDomain(userText) });
+    const history = await db.all(
+      "SELECT role, content FROM messages WHERE project_id = ? ORDER BY id ASC",
+      [project.id]
+    );
+
+    const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": process.env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: buildSystemPrompt(project) }] },
+          // Gemini uses 'model' instead of 'assistant' for the AI turn
+          contents: history.map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }]
+          }))
+        })
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        console.error("Gemini API error:", response.status, errText);
+        return res.status(502).json({ error: "The model didn't respond. Please try again." });
+      }
+
+      const data = await response.json();
+      const candidate = (data.candidates && data.candidates[0]) || null;
+      const textOut =
+        (candidate && candidate.content && candidate.content.parts
+          ? candidate.content.parts.map((p) => p.text || "").join("\n")
+          : "") || "I didn't get a usable response back — try rephrasing.";
+
+      await db.run("INSERT INTO messages (project_id, role, content) VALUES (?, 'assistant', ?)", [
+        project.id,
+        textOut
+      ]);
+      await db.run("UPDATE projects SET updated_at = datetime('now') WHERE id = ?", [project.id]);
+
+      res.json({ reply: textOut, domain: detectDomain(userText) });
+    } catch (err) {
+      console.error("Chat error:", err);
+      res.status(500).json({ error: "Something went wrong reaching the model. Your message was saved — try sending again." });
+    }
   } catch (err) {
-    console.error("Chat error:", err);
-    res.status(500).json({ error: "Something went wrong reaching the model. Your message was saved — try sending again." });
+    console.error("Chat route error:", err);
+    res.status(500).json({ error: "Something went wrong. Please try again." });
   }
 });
 

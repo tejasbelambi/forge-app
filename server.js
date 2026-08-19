@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 
+const db = require("./db");
 const { requireAuth } = require("./middleware/auth");
 const authRoutes = require("./routes/auth");
 const projectRoutes = require("./routes/projects");
@@ -46,6 +47,14 @@ app.get("*", (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`FORGE server running on port ${PORT}`);
-});
+
+db.init()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`FORGE server running on port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("Failed to set up the database:", err);
+    process.exit(1);
+  });
